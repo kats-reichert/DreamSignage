@@ -56,6 +56,12 @@ info() { echo -e "${CYAN}==>${NC} $1"; }
 [[ $EUID -eq 0 ]] || fail "Bitte als root ausführen."
 
 # ------------------------------------------------------------------ Werte laden
+# Konfiguration einlesen; Windows-Zeilenenden (CRLF, z.B. vom Bearbeiten unter
+# Windows) werden dabei entfernt, sonst hinge an jedem Wert ein "\r"
+load_conf() {
+  # shellcheck disable=SC1090
+  . <(tr -d '\r' < "$1")
+}
 # Reihenfolge: altes Kiosk-Skript (/etc/kiosk.conf) < Standortdatei < dieser Kiosk
 if [ -f /etc/kiosk.conf ] && [ ! -f "$KCONF" ]; then
   oldval() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" /etc/kiosk.conf | head -1; }
@@ -69,11 +75,11 @@ fi
 if [ -n "$SITE_FILE" ]; then
   [ -f "$SITE_FILE" ] || fail "Standortdatei nicht gefunden: $SITE_FILE"
   # shellcheck disable=SC1090
-  . "$SITE_FILE"
+  load_conf "$SITE_FILE"
   info "Standortwerte aus $SITE_FILE"
 fi
 # shellcheck disable=SC1090
-[ -f "$KCONF" ] && . "$KCONF"
+[ -f "$KCONF" ] && load_conf "$KCONF"
 
 KIOSK_USER=${KIOSK_USER:-kiosk}
 SNMP_USER=${SNMP_USER:-kioskmon}
