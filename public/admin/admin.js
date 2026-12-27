@@ -1075,10 +1075,12 @@
       ldap_admin_group: $('#lAdmin').value.trim(),
       ldap_editor_group: $('#lEditor').value.trim(),
     });
+    let saved = JSON.stringify(values());
     $('#ldapForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       try {
         await api('PUT', '/api/settings/ldap', values());
+        saved = JSON.stringify(values());
         toast('AD-Einstellungen gespeichert');
       } catch (e) {
         fail(e);
@@ -1093,7 +1095,9 @@
         out.innerHTML = r.ok
           ? `<div class="alert ${r.role ? 'alert-success' : 'alert-warning'} mb-0">
               Anmeldung OK${r.displayName ? ` (${esc(r.displayName)})` : ''} – Rolle: <b>${r.role === 'admin' ? 'Admin' : r.role === 'editor' ? 'Redakteur' : 'keine (in keiner der beiden Gruppen)'}</b>
-              <div class="small mt-1">Gruppen: ${r.groups.length ? r.groups.map(esc).join(', ') : 'keine gefunden'}</div></div>`
+              <div class="small mt-1">Gruppen: ${r.groups.length ? r.groups.map(esc).join(', ') : 'keine gefunden'}</div>
+              ${!$('#lEnabled').checked ? '<div class="small mt-2 fw-semibold">Achtung: „AD-Anmeldung aktiv“ ist nicht angehakt – AD-Benutzer können sich noch nicht anmelden.</div>' : ''}
+              ${JSON.stringify(values()) !== saved ? '<div class="small mt-2 fw-semibold">Achtung: Die Einstellungen sind noch nicht gespeichert – die Anmeldung nutzt erst die gespeicherten Werte.</div>' : ''}</div>`
           : `<div class="alert alert-danger mb-0">${esc(r.error)}</div>`;
       } catch (e) {
         out.innerHTML = `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`;

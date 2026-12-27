@@ -5,7 +5,7 @@
 #  Erledigt (jeweils nur, wenn die Option angegeben ist):
 #    1. CA-Zertifikate in den System-Truststore (auch für LDAPS im Backend)
 #    2. NTP-Server (vor dem Domain-Join: Kerberos braucht synchrone Uhren)
-#    3. AD-Domain-Join (realmd/sssd). sssd trägt den Server selbst im AD-DNS ein
+#    3. AD-Domain-Join (adcli/sssd). sssd trägt den Server selbst im AD-DNS ein
 #       (<hostname>.<ad-domäne>, A + PTR) und hält den Eintrag aktuell –
 #       kein manueller DNS-Eintrag nötig. Danach ist der Name auch für den
 #       ACME-Server auflösbar.
@@ -37,6 +37,8 @@
 #    --ad-domain=firma.local      AD-Domäne beitreten (Passwort wird abgefragt)
 #    --ad-user=Administrator      AD-Benutzer für den Join (Standard: Administrator)
 #    --ad-ou="OU=Server,DC=firma,DC=local"   OU für das Computerkonto (optional)
+#    --ad-server=dc1.firma.local  beschreibbarer DC für den Join (nötig, wenn der
+#                                 nächste DC ein RODC ist – Fehler 0000202B)
 #    --ad-permit-group=GRUPPE     AD-Gruppe, die sich am Server anmelden darf
 #                                 (wiederholbar). Ohne Angabe: Anmeldung von
 #                                 AD-Benutzern am Server gesperrt (nur DNS/Join)
@@ -83,6 +85,7 @@ NTP_FALLBACK=""
 AD_DOMAIN=""
 AD_USER="Administrator"
 AD_OU=""
+AD_SERVER=""
 AD_PERMIT=()
 
 for arg in "$@"; do
@@ -102,9 +105,10 @@ for arg in "$@"; do
     --ad-domain=*)     AD_DOMAIN="${arg#*=}" ;;
     --ad-user=*)       AD_USER="${arg#*=}" ;;
     --ad-ou=*)         AD_OU="${arg#*=}" ;;
+    --ad-server=*)     AD_SERVER="${arg#*=}" ;;
     --ad-permit-group=*) AD_PERMIT+=("${arg#*=}") ;;
     --help|-h)
-      sed -n '3,62p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '3,64p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
     *) echo "Unbekannte Option: $arg (siehe --help)"; exit 1 ;;
   esac
@@ -235,7 +239,10 @@ fi
 if [[ -n "$AD_DOMAIN" ]]; then
   STEP=$((STEP + 1))
   echo "[$STEP/$TOTAL] AD-Domain-Join: $AD_DOMAIN"
-  command -v realm &>/dev/null || fail "realmd nicht gefunden. install-server.sh ohne --no-ad ausführen (offline: fetch-offline-deps.sh ohne --no-ad)."
+  # adcli direkt statt realmd: realmd verlangt polkit, das ohne "Recommends" fehlt
+  for c in adcli sssd dig; do
+    command -v "$c" &>/dev/null || fail "$c nicht gefunden. install-server.sh ohne --no-ad ausführen (offline: fetch-offline-deps.sh ohne --no-ad)."
+  done
   AD_LC=$(echo "$AD_DOMAIN" | tr '[:upper:]' '[:lower:]')
   SHORT=$(hostname -s)
   FQDN="$SHORT.$AD_LC"
@@ -250,33 +257,85 @@ if [[ -n "$AD_DOMAIN" ]]; then
   fi
 
   info "Domäne wird gesucht..."
-  realm discover "$AD_DOMAIN" >/dev/null 2>&1 || fail "Domäne '$AD_DOMAIN' nicht gefunden.\nDNS-Server des Servers muss ein AD-DNS sein (/etc/resolv.conf), Netzwerk prüfen."
-  ok "Domäne '$AD_DOMAIN' gefunden"
+  ADCLI_S=()
+  [[ -n "$AD_SERVER" ]] && ADCLI_S=(-S "$AD_SERVER")
+  if ! DISC_OUT=$(adcli info "${ADCLI_S[@]}" "$AD_DOMAIN" 2>&1); then
+    echo "$DISC_OUT" | tail -n 15 | sed 's/^/    /'
+    echo ""
+    info "DNS-Server laut /etc/resolv.conf: $(awk '/^nameserver/{printf "%s ", $2}' /etc/resolv.conf)"
+    SRV=$(dig +short -t SRV "_ldap._tcp.dc._msdcs.$AD_LC" 2>/dev/null | head -3)
+    if [[ -z "$SRV" ]]; then
+      warn "Keine Domänencontroller im DNS (_ldap._tcp.dc._msdcs.$AD_LC). Ist der DNS-Server ein AD-DNS? DNS-Name der Domäne statt NetBIOS-Name angegeben?"
+    else
+      info "Domänencontroller laut DNS:"; echo "$SRV" | sed 's/^/    /'
+      warn "DNS ist in Ordnung – Verbindung zum DC prüfen (Firewall, Ports 389/88/445)."
+    fi
+    fail "Domäne '$AD_DOMAIN' nicht gefunden."
+  fi
+  AD_DC=$(echo "$DISC_OUT" | sed -n 's/^domain-controller = //p' | head -1)
+  REALM=$(echo "$AD_LC" | tr '[:lower:]' '[:upper:]')
+  ok "Domäne '$AD_DOMAIN' gefunden${AD_DC:+ (DC: $AD_DC)}"
+  AD_NAME=$(echo "$DISC_OUT" | sed -n 's/^domain-name = //p' | head -1 | tr '[:upper:]' '[:lower:]')
+  [[ -z "$AD_NAME" || "$AD_NAME" == "$AD_LC" ]] || warn "AD meldet als Domänennamen '$AD_NAME' – bitte --ad-domain=$AD_NAME verwenden."
+  AD_FLAGS=$(echo "$DISC_OUT" | sed -n 's/^domain-controller-flags = //p' | head -1)
+  if [[ -n "$AD_FLAGS" && " $AD_FLAGS " != *" writable "* ]]; then
+    warn "$AD_DC ist schreibgeschützt (RODC) – dort kann kein Computerkonto angelegt werden."
+    ALL_DC=$(echo "$DISC_OUT" | sed -n 's/^domain-controllers = //p' | head -1)
+    [[ -n "$ALL_DC" ]] && info "Bekannte DCs: $ALL_DC"
+    [[ -n "$AD_SERVER" ]] || fail "Beschreibbaren DC angeben: --ad-server=<dc>"
+  fi
 
-  if realm list --name-only 2>/dev/null | grep -qix "$AD_LC"; then
+  # Kerberos-Grundkonfiguration (nur falls keine vorhanden)
+  if ! grep -q "default_realm" /etc/krb5.conf 2>/dev/null; then
+    cat > /etc/krb5.conf <<EOF
+[libdefaults]
+    default_realm = $REALM
+    dns_lookup_realm = false
+    dns_lookup_kdc = true
+    rdns = false
+EOF
+    ok "/etc/krb5.conf angelegt (Realm $REALM)"
+  fi
+
+  if adcli testjoin -D "$AD_LC" "${ADCLI_S[@]}" >/dev/null 2>&1; then
     ok "Server ist bereits Mitglied von $AD_DOMAIN"
-    JOINED_NOW=false
   else
-    JOIN_ARGS=(join --membership-software=adcli --client-software=sssd -U "$AD_USER")
-    [[ -n "$AD_OU" ]] && JOIN_ARGS+=(--computer-ou="$AD_OU")
+    JOIN_ARGS=(join -D "$AD_LC" "${ADCLI_S[@]}" -U "$AD_USER" --host-fqdn="$FQDN")
+    [[ -n "$AD_OU" ]] && JOIN_ARGS+=(--domain-ou="$AD_OU")
     echo "  Passwort für $AD_USER wird abgefragt..."
-    realm "${JOIN_ARGS[@]}" "$AD_DOMAIN" || fail "Domain-Join fehlgeschlagen (Passwort, Rechte des Benutzers, Uhrzeit, OU prüfen)."
-    ok "Domain-Join erfolgreich: $SHORT → $AD_DOMAIN"
-    JOINED_NOW=true
+    if ! adcli "${JOIN_ARGS[@]}"; then
+      warn "Bei 0000202B (Referral): DC ist ein RODC (--ad-server=<beschreibbarer dc>) oder der DC-Teil von --ad-ou passt nicht zur Domäne."
+      fail "Domain-Join fehlgeschlagen (Passwort, Rechte des Benutzers, Uhrzeit, OU prüfen)."
+    fi
+    ok "Domain-Join erfolgreich: $SHORT → $AD_DOMAIN (Schlüssel in /etc/krb5.keytab)"
   fi
 
-  # Anmeldung von AD-Benutzern am Server: Standard gesperrt, nur freigegebene Gruppen
-  if [[ ${#AD_PERMIT[@]} -gt 0 ]]; then
-    realm deny --all >/dev/null
-    for g in "${AD_PERMIT[@]}"; do realm permit -g "$g" && ok "Server-Anmeldung erlaubt für Gruppe: $g"; done
-  elif [[ "$JOINED_NOW" == true ]]; then
-    realm deny --all && ok "Server-Anmeldung für AD-Benutzer gesperrt (freigeben mit --ad-permit-group=GRUPPE)"
-  fi
-
-  # sssd: eigenen Namen im AD-DNS eintragen und aktuell halten (A + PTR)
+  # sssd: Domäne + eigenen Namen im AD-DNS eintragen und aktuell halten (A + PTR)
   SSSD_CONF=/etc/sssd/sssd.conf
-  SECTION=$(grep -i -m1 '^\[domain/' "$SSSD_CONF" 2>/dev/null || true)
-  [[ -n "$SECTION" ]] || fail "$SSSD_CONF ohne [domain/…]-Abschnitt – Join unvollständig?"
+  if ! grep -qi "^\[domain/$AD_LC\]" "$SSSD_CONF" 2>/dev/null; then
+    [[ -f "$SSSD_CONF" ]] && cp -a "$SSSD_CONF" "$SSSD_CONF.bak.$(date +%Y%m%d%H%M%S)"
+    mkdir -p /etc/sssd
+    cat > "$SSSD_CONF" <<EOF
+[sssd]
+domains = $AD_LC
+config_file_version = 2
+services = nss, pam
+
+[domain/$AD_LC]
+id_provider = ad
+ad_domain = $AD_LC
+krb5_realm = $REALM
+# Anmeldung von AD-Benutzern am Server gesperrt (freigeben: --ad-permit-group)
+access_provider = deny
+cache_credentials = True
+ldap_id_mapping = True
+use_fully_qualified_names = True
+default_shell = /bin/bash
+fallback_homedir = /home/%u@%d
+EOF
+    ok "$SSSD_CONF angelegt (Server-Anmeldung für AD-Benutzer gesperrt)"
+  fi
+  SECTION=$(grep -i -m1 "^\[domain/$AD_LC\]" "$SSSD_CONF")
   sssd_set() {  # sssd_set KEY WERT – im Domain-Abschnitt setzen/ersetzen
     if grep -q "^$1[[:space:]]*=" "$SSSD_CONF"; then
       sed -i "s|^$1[[:space:]]*=.*|$1 = $2|" "$SSSD_CONF"
@@ -289,9 +348,17 @@ if [[ -n "$AD_DOMAIN" ]]; then
   sssd_set dyndns_update_ptr true
   sssd_set dyndns_refresh_interval 43200
   sssd_set dyndns_ttl 3600
+  if [[ ${#AD_PERMIT[@]} -gt 0 ]]; then
+    GROUPS_CSV=$(IFS=,; echo "${AD_PERMIT[*]}" | sed 's/,/, /g')
+    sssd_set access_provider simple
+    sssd_set simple_allow_groups "$GROUPS_CSV"
+    command -v pam-auth-update &>/dev/null && pam-auth-update --enable mkhomedir >/dev/null 2>&1 || true
+    ok "Server-Anmeldung erlaubt für Gruppe(n): $GROUPS_CSV"
+  fi
+  chown root:root "$SSSD_CONF"
   chmod 600 "$SSSD_CONF"
   systemctl enable sssd >/dev/null 2>&1 || true
-  systemctl restart sssd
+  systemctl restart sssd || { journalctl -u sssd -n 20 --no-pager; fail "sssd startet nicht – $SSSD_CONF prüfen"; }
   ok "sssd: DNS-Selbstregistrierung für $FQDN aktiv (alle 12 h aufgefrischt)"
 
   info "Warte auf DNS-Eintrag $FQDN ..."
@@ -321,6 +388,23 @@ if [[ "$DO_ACME" == true ]]; then
   echo ""
   command -v certbot &>/dev/null || fail "certbot nicht gefunden. Wurde install-server.sh (mit nginx) ausgeführt?"
   command -v nginx   &>/dev/null || fail "nginx nicht gefunden. Wurde install-server.sh (mit nginx) ausgeführt?"
+
+  # TLS zum ACME-Server vorab prüfen (certbot nutzt den System-Truststore)
+  ACME_HOST=$(echo "$ACME_SERVER" | sed -E 's#^[a-z]+://([^/:]+).*#\1#')
+  ACME_PORT=$(echo "$ACME_SERVER" | sed -nE 's#^[a-z]+://[^/:]+:([0-9]+).*#\1#p'); ACME_PORT=${ACME_PORT:-443}
+  if ! CURL_ERR=$(curl -sS -o /dev/null --max-time 15 "$ACME_SERVER" 2>&1); then
+    warn "ACME-Server nicht erreichbar: $CURL_ERR"
+    if echo "$CURL_ERR" | grep -qi "certificate\|SSL"; then
+      CHAIN=$(openssl s_client -connect "$ACME_HOST:$ACME_PORT" -servername "$ACME_HOST" -showcerts </dev/null 2>/dev/null | grep -cE '^ *[0-9]+ s:' || true)
+      info "Der ACME-Server schickt $CHAIN Zertifikat(e) mit."
+      warn "Der Server vertraut der CA des ACME-Servers nicht. Root- UND Zwischenzertifikat (PEM) mitgeben:"
+      warn "  --ca-cert=root-ca.pem --ca-cert=intermediate.pem"
+      warn "Kette ansehen: openssl s_client -connect $ACME_HOST:$ACME_PORT -showcerts </dev/null"
+    fi
+    fail "HTTPS-Zertifikat kann nicht angefordert werden."
+  fi
+  ok "ACME-Server per TLS erreichbar"
+  export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt   # falls certbot nicht aus Debian stammt
 
   # nginx muss für die HTTP-01-Challenge laufen
   ds_write_nginx "$APP_PORT" || fail "nginx konnte nicht konfiguriert werden"
@@ -399,7 +483,7 @@ else
   echo "  Kiosks:    http://$IP/<screen>"
 fi
 [[ -n "$NTP_SERVER" ]] && echo "  NTP:       $NTP_SERVER"
-JOINED=$(realm list --name-only 2>/dev/null | head -1 || true)
+JOINED=$(sed -n 's/^domains[[:space:]]*=[[:space:]]*//p' /etc/sssd/sssd.conf 2>/dev/null | head -1 || true)
 [[ -n "$JOINED" ]] && echo "  AD:        Mitglied von $JOINED ($(hostname -s).$JOINED)"
 echo ""
 exit 0

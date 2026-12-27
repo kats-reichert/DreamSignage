@@ -93,7 +93,7 @@ Für Debian 13 gibt es ein Installationsskript, das alles erledigt:
   * Dienstbenutzer ''%%ds%%'' und ein gehärteter systemd-Dienst
   * Datenverzeichnis ''%%/var/lib/ds%%''
   * nginx auf Port 80 vor der Anwendung (diese lauscht nur auf ''%%127.0.0.1:3000%%'') und certbot für HTTPS
-  * realmd, sssd und adcli für den AD-Domain-Join
+  * sssd und adcli für den AD-Domain-Join
 
 Erneut ausführen = Update.
 
@@ -154,11 +154,12 @@ Jede Option ist einzeln nutzbar, Details unter ''%%--help%%''.
 
   * ''%%--ca-cert%%'' legt die CA in den System-Truststore. Den nutzen certbot und die Anwendung, z.B. für LDAPS gegen das AD.
   * Die Schritte laufen in dieser Reihenfolge: CA, NTP, Domain-Join, ACME. Kerberos braucht für den Join eine synchrone Uhr, und der ACME-Server muss den Namen danach schon auflösen können.
-  * ''%%--ad-domain%%'' tritt der Domäne bei (''%%realm join%%'', das Passwort wird abgefragt). sssd trägt den Server dann **selbst im AD-DNS ein** (A und PTR) und frischt den Eintrag alle 12 Stunden auf. Ein manueller DNS-Eintrag ist nicht nötig.
+  * ''%%--ad-domain%%'' tritt der Domäne bei (''%%adcli join%%'', das Passwort wird abgefragt). sssd trägt den Server dann **selbst im AD-DNS ein** (A und PTR) und frischt den Eintrag alle 12 Stunden auf. Ein manueller DNS-Eintrag ist nicht nötig.
     * Eingetragen wird ''%%<hostname>.<ad-domäne>%%''. ''%%--domain%%'' sollte genau dieser Name sein (Hostname vorher mit ''%%hostnamectl set-hostname ds%%'' setzen, max. 15 Zeichen). Sonst ist ein CNAME nötig.
     * Die AD-DNS-Zone muss sichere dynamische Updates erlauben (Standard bei AD-integrierten Zonen).
     * Das Skript wartet bis zu 2 Minuten auf den DNS-Eintrag. Ohne Eintrag bricht es vor ACME ab.
     * AD-Benutzer dürfen sich nach dem Join **nicht** am Server anmelden. Freigabe für Gruppen mit ''%%--ad-permit-group=GRUPPE%%'' (wiederholbar). ''%%--ad-ou%%'' legt das Computerkonto in einer bestimmten OU an.
+    * Ist der nächste Domänencontroller schreibgeschützt (RODC, Fehler ''%%0000202B%%''), mit ''%%--ad-server=<dc>%%'' einen beschreibbaren DC vorgeben. Das Skript erkennt einen RODC und weist darauf hin.
   * Das Zertifikat holt certbot per HTTP-01 über nginx. Die Erneuerung läuft automatisch (''%%certbot.timer%%''), danach lädt nginx neu.
   * Mit Zertifikat ist das **Backend nur noch per HTTPS** erreichbar. ''%%http://%%'' leitet auf ''%%https://<domain>/admin/%%'' um.
   * **Die Kiosks können weiter per HTTP zugreifen.** Screens, Player, Medien, Playlist, Lauftexte und Socket.IO bleiben auf Port 80 offen. Per HTTPS geht es ebenso. Dann funktioniert auch der Offline-Cache ohne Chromium-Flag, vorausgesetzt, der Kiosk vertraut der CA.

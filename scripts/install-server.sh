@@ -8,7 +8,7 @@
 #   - ffmpeg, poppler-utils, LibreOffice (ohne GUI, ohne Java) + Schriften
 #   - DreamSignageX nach /opt/ds, Daten nach /var/lib/ds, Dienstbenutzer "ds",
 #     systemd-Dienst "ds"
-#   - realmd/sssd/adcli für den AD-Domain-Join (configure-intranet.sh --ad-domain)
+#   - sssd/adcli für den AD-Domain-Join (configure-intranet.sh --ad-domain)
 #   - nginx davor (Port 80) + certbot; die Anwendung lauscht nur auf 127.0.0.1:3000.
 #     HTTPS danach mit:  sudo bash /opt/ds/scripts/configure-intranet.sh --help
 #     (Kiosks bleiben auch mit HTTPS per HTTP erreichbar)
@@ -64,8 +64,8 @@ WITH_AD=1
 # Pakete ohne "Recommends" – vermeidet u.a. Java (LibreOffice-Calc-JDBC, CVE-2026-63277)
 APT_BASE=(ffmpeg poppler-utils fonts-dejavu-core fonts-liberation2 curl ca-certificates xz-utils)
 APT_WEB=(nginx certbot)
-# AD-Join (realm join) + DNS-Selbstregistrierung durch sssd (nsupdate, dig)
-APT_AD=(realmd sssd sssd-tools adcli libnss-sss libpam-sss bind9-dnsutils)
+# AD-Join (adcli) + DNS-Selbstregistrierung durch sssd (nsupdate, dig)
+APT_AD=(sssd sssd-tools adcli libnss-sss libpam-sss bind9-dnsutils)
 APT_OFFICE=(libreoffice-nogui fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core)
 
 log()  { echo -e "\e[1;34m==>\e[0m $*"; }

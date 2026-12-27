@@ -196,9 +196,15 @@ class Auth {
     };
     if (!username || !password) return fail('Benutzername und Passwort angeben', 400);
 
-    let user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
     const s = getSettings(this.db, 'ldap_');
     const adOn = s.ldap_enabled === '1';
+    const find = (n) => this.db.prepare('SELECT * FROM users WHERE username = ?').get(n);
+    let user = find(username);
+    // "DOMÄNE\\name" oder "name@domäne" wie an Windows eingegeben -> "name" (nur AD, lokale Namen bleiben unverändert)
+    if (adOn && !user) {
+      const short = username.replace(/^[^\\@]+\\/, '').replace(/@[^@]+$/, '');
+      if (short && short !== username) { username = short; user = find(username); }
+    }
 
     if (user && user.auth_source === 'local') {
       if (!verifyPassword(password, user.password_hash) || !user.active) return fail('Benutzername oder Passwort falsch');

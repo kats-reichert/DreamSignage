@@ -2,7 +2,7 @@
 # =============================================================================
 # Lädt alles, was install-server.sh offline braucht, in einen Ordner:
 #   <ziel>/debs/*.deb          ffmpeg, poppler-utils, LibreOffice (ohne GUI/Java),
-#                              Schriften, nginx, certbot, realmd/sssd/adcli (AD-Join)
+#                              Schriften, nginx, certbot, sssd/adcli (AD-Join)
 #                              – inkl. aller Abhängigkeiten
 #   <ziel>/node-v*-linux-*.tar.xz + SHASUMS256.txt   Node.js LTS (geprüft)
 #
@@ -34,7 +34,7 @@ done
 
 PKGS=(ffmpeg poppler-utils fonts-dejavu-core fonts-liberation2 curl ca-certificates xz-utils)
 [ "$WITH_NGINX" -eq 1 ] && PKGS+=(nginx certbot)
-[ "$WITH_AD" -eq 1 ] && PKGS+=(realmd sssd sssd-tools adcli libnss-sss libpam-sss bind9-dnsutils)
+[ "$WITH_AD" -eq 1 ] && PKGS+=(sssd sssd-tools adcli libnss-sss libpam-sss bind9-dnsutils)
 [ "$WITH_OFFICE" -eq 1 ] && PKGS+=(libreoffice-nogui fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core)
 
 ARCH=$(dpkg --print-architecture)
