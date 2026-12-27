@@ -95,6 +95,18 @@ cat <<EOF > /etc/network/interfaces
 auto lo
 iface lo inet loopback
 EOF
+# ifupdown beim Booten nicht mehr starten und dessen DHCP-Client beenden –
+# sonst bleibt die DHCP-Adresse neben der statischen am Interface hängen
+systemctl disable -q networking 2>/dev/null || true
+pkill -x dhclient 2>/dev/null || true
+pkill -x dhcpcd 2>/dev/null || true
+ip -4 addr flush dev "$NET_INTERFACE" dynamic 2>/dev/null || true
+
+# andere networkd-Dateien für dieses Interface (z.B. DHCP) würden mitwirken
+for f in /etc/systemd/network/*.network /run/systemd/network/*.network; do
+  [[ -f "$f" && "$f" != /etc/systemd/network/10-server.network ]] || continue
+  echo "Hinweis: weitere Netzwerkdatei gefunden: $f – bei Bedarf entfernen (z.B. DHCP=yes)"
+done
 
 {
   echo "[Match]"
