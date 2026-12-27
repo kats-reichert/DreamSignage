@@ -190,6 +190,7 @@ log "Node.js $(node -v) ($NODE_BIN)"
 GH_SRC=""
 if [ -n "$GITHUB" ]; then
   GH_SRC=$(mktemp -d)
+  chmod 755 "$GH_SRC"   # mktemp: 700 – tar würde das sonst auf $APP_DIR übertragen
   trap 'rm -rf "$GH_SRC"' EXIT
   log "Lade $GH_REPO ($GH_REF) von GitHub"
   curl -fsSL "https://codeload.github.com/$GH_REPO/tar.gz/$GH_REF" \
@@ -257,6 +258,7 @@ fi
 
 mkdir -p "$DATA_DIR" "$APP_DIR/cache/home" "$APP_DIR/log"
 chown -R root:root "$APP_DIR"
+chmod 755 "$APP_DIR"
 chown root:"$SVC_USER" "$APP_DIR/config/local.json"
 chown -R "$SVC_USER":"$SVC_USER" "$APP_DIR/cache" "$APP_DIR/log" "$DATA_DIR"
 chmod 750 "$DATA_DIR"
