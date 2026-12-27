@@ -329,7 +329,10 @@ if [ "$WITH_NGINX" -eq 1 ]; then
   . "$APP_DIR/scripts/lib-nginx.sh"
   ds_write_nginx "$HTTP_PORT" || die "nginx konnte nicht eingerichtet werden"
   TLS_DOMAIN="$DS_NGINX_DOMAIN"
-  curl -fs -o /dev/null "http://127.0.0.1/healthz" || warn "nginx antwortet nicht auf http://127.0.0.1/healthz"
+  # reload wirkt asynchron – kurz auf die neue Konfiguration warten
+  NGX_OK=0
+  for i in $(seq 1 10); do curl -fs -o /dev/null "http://127.0.0.1/healthz" && { NGX_OK=1; break; }; sleep 1; done
+  [ "$NGX_OK" -eq 1 ] || warn "nginx antwortet nicht auf http://127.0.0.1/healthz – prüfen: curl -i http://127.0.0.1/healthz"
   BASE_HTTP="http://${TLS_DOMAIN:-$IP}"
   BASE_ADMIN="${TLS_DOMAIN:+https://$TLS_DOMAIN}"
   BASE_ADMIN="${BASE_ADMIN:-http://$IP}"

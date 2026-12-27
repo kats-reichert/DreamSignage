@@ -126,6 +126,18 @@ Optionen (siehe ''%%--help%%''):
 
 Nach der Installation im Backend anmelden (Zugangsdaten zeigt das Skript), **Passwort ändern**, AD-Anmeldung einrichten, Screens anlegen und Redakteure zuweisen.
 
+==== Netzwerk (statische IP, DNS, NTP) ====
+
+<code bash>
+sudo bash /opt/ds/scripts/configure-network.sh
+</code>
+
+Das Skript fragt IP-Adresse, Netzmaske, Gateway, DNS-Server, Suchdomäne und NTP-Server ab und zeigt die Werte vor dem Übernehmen noch einmal an. Danach läuft das Netzwerk über systemd-networkd und systemd-resolved, NetworkManager und ''%%/etc/network/interfaces%%'' werden abgeschaltet.
+
+  * Fehlende Pakete (''%%systemd-resolved%%'', ''%%systemd-timesyncd%%'') holt das Skript per apt. Deshalb ausführen, solange der Server noch Internet hat, z.B. als letzten Schritt vor dem Umzug ins Produktivnetz.
+  * Per SSH bricht die Verbindung ab, sobald die neue IP aktiv ist.
+  * Für den Domain-Join muss als DNS-Server ein AD-DNS eingetragen sein.
+
 ==== HTTPS und Intranet (interne CA, NTP, Domain-Join, ACME) ====
 
 <code bash>
