@@ -16,6 +16,11 @@
 # Online (Testphase mit Internet):
 #   sudo bash install-server.sh --bundle dreamsignagex-2.0.0.tar.gz
 #
+# Online direkt von GitHub (kein Paket kopieren, nur dieses Skript laden):
+#   curl -fsSLO https://raw.githubusercontent.com/<besitzer>/<repo>/master/scripts/install-server.sh
+#   sudo bash install-server.sh --github <besitzer>/<repo>
+#   (nicht "curl … | bash": apt/npm würden den Rest des Skripts aus der Pipe lesen)
+#
 # Offline (Ordner aus fetch-offline-deps.sh, enthält debs/ und node-*.tar.xz):
 #   sudo bash install-server.sh --bundle dreamsignagex-2.0.0.tar.gz --offline /media/usb/ds-offline
 #
@@ -27,6 +32,8 @@
 # Optionen:
 #   --bundle DATEI      App-Paket aus scripts/make-bundle.sh (sonst: das Verzeichnis,
 #                       in dem dieses Skript liegt, falls dort server.js + node_modules sind)
+#   --github B/R[@REF]  Quellcode von GitHub laden (Repo B/R, Branch/Tag/Commit REF,
+#                       Standard master) und auf dem Server bauen (npm ci). Statt --bundle
 #   --offline ORDNER    Pakete/Node aus ORDNER statt aus dem Internet
 #   --data PFAD         Datenverzeichnis (Standard: /var/lib/ds), nur bei Erstinstallation
 #   --no-nginx          ohne nginx: Anwendung lauscht direkt auf --port (Standard 80),
@@ -49,6 +56,7 @@ WITH_NGINX=1
 NODE_MAJOR=24
 NODE_MIN=22
 BUNDLE=""
+GITHUB=""
 OFFLINE=""
 WITH_OFFICE=1
 WITH_AD=1
@@ -67,6 +75,7 @@ die()  { echo -e "\e[1;31m[x]\e[0m $*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --bundle)     BUNDLE="$(readlink -f "$2")"; shift 2 ;;
+    --github)     [ $# -ge 2 ] || die "--github braucht BESITZER/REPO[@REF]"; GITHUB="$2"; shift 2 ;;
     --offline)    OFFLINE="$(readlink -f "$2")"; shift 2 ;;
     --data)       DATA_DIR="$2"; shift 2 ;;
     --port)       HTTP_PORT="$2"; shift 2 ;;
@@ -74,7 +83,7 @@ while [ $# -gt 0 ]; do
     --no-nginx)   WITH_NGINX=0; shift ;;
     --no-ad)      WITH_AD=0; shift ;;
     --node-major) NODE_MAJOR="$2"; shift 2 ;;
-    -h|--help)    sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help)    sed -n '2,45p' "$0"; exit 0 ;;
     *) die "Unbekannte Option: $1 (siehe --help)" ;;
   esac
 done
@@ -85,6 +94,15 @@ done
 ARCH=$(dpkg --print-architecture)
 case "$ARCH" in amd64) NODE_ARCH=x64 ;; arm64) NODE_ARCH=arm64 ;; *) die "Nicht unterstützte Architektur: $ARCH" ;; esac
 [ -n "$OFFLINE" ] && [ ! -d "$OFFLINE" ] && die "Offline-Ordner nicht gefunden: $OFFLINE"
+if [ -n "$GITHUB" ]; then
+  [ -z "$BUNDLE" ] || die "--github und --bundle schließen sich aus"
+  [ -z "$OFFLINE" ] || die "--github braucht Internet und passt nicht zu --offline"
+  GH_REPO="${GITHUB%%@*}"
+  GH_REF="master"
+  [[ "$GITHUB" == *@* ]] && GH_REF="${GITHUB#*@}"
+  [[ "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "--github erwartet BESITZER/REPO[@REF], z.B. --github meinname/DreamSignage@master"
+  [[ "$GH_REF" =~ ^[A-Za-z0-9_./-]+$ ]] || die "Ungültige Referenz: $GH_REF"
+fi
 
 # ------------------------------------------------------------------ Pakete
 # Bei einem Update entscheidet die vorhandene Konfiguration über den nginx-Betrieb
@@ -168,6 +186,20 @@ fi
 NODE_BIN=$(readlink -f "$(command -v node)")
 log "Node.js $(node -v) ($NODE_BIN)"
 
+# ------------------------------------------------------------------ Quellcode von GitHub
+GH_SRC=""
+if [ -n "$GITHUB" ]; then
+  GH_SRC=$(mktemp -d)
+  trap 'rm -rf "$GH_SRC"' EXIT
+  log "Lade $GH_REPO ($GH_REF) von GitHub"
+  curl -fsSL "https://codeload.github.com/$GH_REPO/tar.gz/$GH_REF" \
+    | tar -xz -C "$GH_SRC" --strip-components=1 --no-same-owner \
+    || die "Download fehlgeschlagen (Repo/Referenz prüfen, Repo muss öffentlich sein)"
+  [ -f "$GH_SRC/server.js" ] && [ -f "$GH_SRC/package-lock.json" ] || die "$GH_REPO@$GH_REF ist kein DreamSignageX-Quellcode"
+  log "Version $(cd "$GH_SRC" && node -p "require('./package.json').version"), installiere Abhängigkeiten (npm ci)"
+  (cd "$GH_SRC" && npm ci --omit=dev --no-audit --no-fund --ignore-scripts) || die "npm ci fehlgeschlagen"
+fi
+
 # ------------------------------------------------------------------ Benutzer
 if ! id "$SVC_USER" >/dev/null 2>&1; then
   log "Lege Dienstbenutzer $SVC_USER an"
@@ -180,13 +212,17 @@ FIRST_INSTALL=0
 systemctl stop "$SVC_NAME" 2>/dev/null || true
 mkdir -p "$APP_DIR"
 
-if [ -n "$BUNDLE" ]; then
-  [ -f "$BUNDLE" ] || die "Paket nicht gefunden: $BUNDLE"
-  log "Entpacke $(basename "$BUNDLE") nach $APP_DIR"
+if [ -n "$BUNDLE" ] || [ -n "$GH_SRC" ]; then
+  [ -z "$BUNDLE" ] || [ -f "$BUNDLE" ] || die "Paket nicht gefunden: $BUNDLE"
   # alten Code (außer Konfiguration/Daten) entfernen, damit gelöschte Dateien nicht liegen bleiben
   find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name config ! -name cache ! -name log ! -name data -exec rm -rf {} +
-  rm -rf "$APP_DIR/public"
-  tar -xzf "$BUNDLE" -C "$APP_DIR" --no-same-owner
+  if [ -n "$BUNDLE" ]; then
+    log "Entpacke $(basename "$BUNDLE") nach $APP_DIR"
+    tar -xzf "$BUNDLE" -C "$APP_DIR" --no-same-owner
+  else
+    log "Kopiere $GH_REPO@$GH_REF nach $APP_DIR"
+    tar -C "$GH_SRC" --exclude='./config/local.json' -cf - . | tar -C "$APP_DIR" -xf - --no-same-owner
+  fi
 else
   SRC=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
   [ -f "$SRC/server.js" ] && [ -d "$SRC/node_modules" ] || die "Kein --bundle angegeben und $SRC ist kein entpacktes Paket."

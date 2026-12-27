@@ -107,6 +107,10 @@ bash scripts/make-bundle.sh                                   # → dist/dreamsi
 # Server MIT Internet (z.B. Testphase)
 sudo bash scripts/install-server.sh --bundle dreamsignagex-<version>.tar.gz
 
+# … oder ohne Paket: Quellcode direkt von GitHub laden und auf dem Server bauen
+curl -fsSLO https://raw.githubusercontent.com/<besitzer>/<repo>/master/scripts/install-server.sh
+sudo bash install-server.sh --github <besitzer>/<repo>          # optional @<branch|tag|commit>
+
 # Server OHNE Internet: Abhängigkeiten auf einer Debian-13-Maschine mit Internet sammeln …
 sudo bash scripts/fetch-offline-deps.sh /srv/ds-offline
 # … Ordner + Paket auf den Server bringen und dort:
@@ -115,6 +119,7 @@ sudo bash install-server.sh --bundle dreamsignagex-<version>.tar.gz --offline /s
 
 Optionen (siehe `--help`):
 
+- `--github <besitzer>/<repo>[@ref]`: Quellcode von GitHub statt `--bundle` (Standard-Ref `master`; das Repo muss öffentlich sein). Erst herunterladen, dann ausführen, nicht `curl … | bash`
 - `--data /var/lib/ds`: Datenverzeichnis
 - `--no-nginx`: ohne nginx, die Anwendung lauscht direkt auf `--port` (Standard 80). Damit ist kein HTTPS möglich
 - `--port`: Port der Anwendung
