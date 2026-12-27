@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DreamSignageX</title>
+  <link rel="icon" href="/img/DreamSignage-Logo-Light-Icon.ico">
+  <link rel="stylesheet" href="/player/player.css">
+</head>
+<body>
+  <div id="stage">
+    <div class="slot" id="slotA"></div>
+    <div class="slot" id="slotB"></div>
+  </div>
+
+  <div id="idle" class="visible">
+    <h1>DreamSignageX</h1>
+    <p id="idleText">Verbinde mit Server …</p>
+    <div class="loader"></div>
+  </div>
+
+  <div id="urgent"><span id="urgentMsg" class="ticker-text"></span></div>
+  <div id="bottombar">
+    <div id="info"><span id="infoMsg" class="ticker-text"></span></div>
+    <div id="clock"></div>
+  </div>
+  <div id="offline" title="Keine Verbindung zum Server"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/player/player.js"></script>
+</body>
+</html>

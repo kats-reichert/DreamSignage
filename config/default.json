@@ -1,12 +1,58 @@
 {
-    "config": { 
-        "scanIntervall": 10,
-        "contentIntervall": 20,
-        "backgroundColor": "#141414",
-        "httpPort": 80,
-        "useSSL": false,
-        "sslkey": "/etc/example/privatekey.pem",
-        "sslCert": "/etc/example/fullchain.pem",
-        "sslPort": 3001
-    }
+  "_comment": "Standardwerte. Für eine Installation besser config/local.json anlegen (wird nicht überschrieben, nur geänderte Werte eintragen).",
+  "server": {
+    "httpPort": 80,
+    "bind": "0.0.0.0",
+    "trustProxy": false
+  },
+  "paths": {
+    "data": "./data",
+    "cache": "./cache",
+    "log": "./log"
+  },
+  "scan": {
+    "intervalSeconds": 10
+  },
+  "processing": {
+    "concurrency": 1,
+    "renderMaxSize": 1920,
+    "videoMaxHeight": 1080,
+    "maxPdfPages": 200,
+    "timeoutSeconds": 900,
+    "retryErrorsAfterMinutes": 10,
+    "cacheGraceHours": 24
+  },
+  "upload": {
+    "maxFileMb": 2048,
+    "minFreeMb": 2048
+  },
+  "auth": {
+    "sessionHours": 12
+  },
+  "tools": {
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe",
+    "pdftoppm": "pdftoppm",
+    "soffice": "soffice"
+  },
+  "defaults": {
+    "duration": 15,
+    "background": "#141414",
+    "fit": "contain",
+    "transition": "fade",
+    "transitionMs": 800,
+    "clock": true,
+    "tickerSpeed": 200
+  },
+  "admin": {
+    "user": "",
+    "password": ""
+  },
+  "status": {
+    "keepOfflineDays": 7
+  },
+  "log": {
+    "retentionDays": 14,
+    "debug": false
+  }
 }

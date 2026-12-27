@@ -128,15 +128,20 @@ dist
 
 # Custom Stuff
 
-public/content/*
-!public/content/.gitkeep
-!public/content/place-your-content-here.txt
 public/download/
 log/
 installscripts/
-install*.sh
-install*.js
+/install*.sh
+/install*.js
 
 # Keep config/default.json as setup template, exclude local overrides
 config/local*.json
 config/local*.yaml
+# DreamSignageX
+/cache/
+/data/
+/log/
+/config/local.json
+/installscripts/
+/dist/
+!/config/local.example.json

@@ -1,156 +1,286 @@
 # DreamSignageX
 
-DreamSignageX ist ein Fork von [DreamSignage](https://github.com/Ammarillo/DreamSignage) von [Aurelio Brenker (Ammarillo)](https://github.com/Ammarillo) — vielen Dank für die tolle Grundlage!
+Digital Signage für beliebig viele Bildschirme mit einem kleinen Web-Backend: **Dateien hochladen, Dauer und Reihenfolge festlegen, fertig.**
+Die Bildschirme sind einfache Kiosk-Browser, die eine einzige Seite aufrufen. Komplett on-premise, ohne Internet.
 
-[![Demo](docs/use.png)](docs/use.mp4)
-
----
-
-Das Ziel war es, ein einfaches Digital Signage System zu entwickeln, welches mehrere unterschiedliche Screens bedienen kann.
-
-Auf ein aufwändiges Admin-UI wurde bewusst verzichtet — mal ehrlich: Die meisten wollen einfach nur ein Bild, eine PDF oder ähnliches anzeigen. Das alles ist möglich ohne aufwändige Rechtevergabe oder Schulung der Nutzer.
-
-Da alle Inhalte in einem Verzeichnis auf dem Server abgelegt werden, können bestehende Fileserver-Strukturen einfach mit Bordmitteln (z.B. CIFS) eingebunden werden und sofern notwendig die Rechtevergabe mit AD-Berechtigungen realisiert werden.
+DreamSignageX ist ein Fork von [DreamSignage](https://github.com/Ammarillo/DreamSignage) von [Aurelio Brenker (Ammarillo)](https://github.com/Ammarillo). Ab Version 2 wurde der Kern neu geschrieben (Gründe siehe [Architektur](#architektur)).
 
 ---
 
-## Features
+## Überblick
 
-### Kernfunktionen (aus dem Original übernommen)
-- **Vielseitige Dateianzeige**: Unterstützung für Bilder, Videos, PDFs und iFrame-URLs
-- **Vollbildmodus**: Inhalte werden ablenkungsfrei im Vollbild dargestellt
-- **Responsives Design**: Automatische Anpassung an Bildschirmgröße und -auflösung
-- **Mehrseitige PDF-Anzeige**: PDF-Dateien werden Seite für Seite angezeigt
-- **Konfigurierbarer Anzeigetimer**: Anzeigedauer pro Inhalt frei einstellbar
-- **Offline- und Netzwerkbetrieb**: Vollständiger Betrieb im lokalen Netzwerk ohne Internetzugang möglich
-- **WebSocket-Integration**: Inhalte werden automatisch aktualisiert sobald sich Dateien ändern (Socket.IO)
-- **Cross-Platform**: Serverseitige Unterstützung für Linux und Windows
-- **HTTPS-Unterstützung**: Optionaler sicherer Betrieb über HTTPS
-
----
-
-## Was ist neu gegenüber dem Original?
-
-### Laufschriften (Ticker)
-- `<marquee>`-Tags vollständig durch CSS `@keyframes`-Animation ersetzt → funktioniert in allen modernen Browsern inkl. Edge
-- Zwei unabhängige Ticker: **Urgent** (rot, oben) und **Info** (blau, unten)
-- Ticker erscheinen **nur wenn Text vorhanden** ist — kein dauerhaftes Überdecken von Inhalten
-- Sanfter Übergang bei Textänderungen: neuer Text wird erst am Ende des aktuellen Durchlaufs gewechselt (`animationiteration`-Queue)
-- **Dedup-Mechanismus**: Animation startet nicht neu wenn sich der Text nicht geändert hat
-- Scrollen via CSS-Klasse (`.scrolling`) statt Inline-Style — zuverlässiger Start auch nach leerem Zustand
-- Laufschrifttext wird serverseitig getrimmt (kein `\r\n` aus Textdateien)
-
-### Design
-- Modernes **Glasmorphism**-Design mit `backdrop-filter: blur()` für Ticker und Uhr
-- Ticker sind semitransparent — Hintergrundinhalte sind durchgehend sichtbar wenn kein Text aktiv ist
-- Einheitliche **untere Statusleiste** (`#bottombar`): Info-Ticker und Uhr teilen sich einen gemeinsamen Hintergrund ohne Naht
-- **Edge-Fade** auf den Laufschriften (`mask-image`) für einen professionellen Rundfunk-Look
-- Uhr immer per `drop-shadow` lesbar, auch ohne aktive Infozeile
-
-### Dateiformat-Unterstützung
-Alle Formate werden **case-insensitiv** erkannt (`.jpg`, `.JPG`, `.Jpg` etc.):
-
-| Kategorie | Formate |
-|-----------|---------|
-| Bild | `.jpg` `.jpeg` `.jfif` `.png` `.gif` `.webp` `.svg` `.svgz` `.bmp` `.ico` `.avif` |
-| Video | `.mp4` `.webm` `.ogv` `.ogg` |
-| Dokument | `.pdf` |
-| URL/iFrame | `.json` (`{"url": "https://..."}`) |
-
-### Fehlerbehebungen
-- **Uhr friert nicht mehr ein**: `Reset()` bei Content-Wechsel nutzt jetzt explizites Timeout-Tracking statt Brute-Force-Clearing aller Timeouts. Die Uhr läuft über `setInterval` und ist davon grundsätzlich unberührt.
-- **Anzeigedauer vom Server**: `contentIntervall`-Einstellung aus `config/default.json` wird jetzt korrekt an den Client übertragen und verwendet (war bisher durch einen Key-Mismatch immer ignoriert)
-- **Ticker nach leerem Text**: Nach dem Leeren einer `.txt`-Datei und erneutem Befüllen wird der neue Text nun zuverlässig angezeigt
-- **Video-Listener**: `loadeddata`/`error`-Handler mit `{ once: true }` — kein Aufstapeln nach Content-Reload
-- **URL-Handler**: Null-Check für fehlerhafte JSON-Dateien ergänzt
-- Ungültige `font-style: bold` (kein gültiger Wert) bereinigt
-
-### Entfernt gegenüber dem Original
-- **Automatische ZIP-Updates**: Die Funktion zum automatischen Abruf und Entpacken von Inhalten aus einer Remote-ZIP-Datei wurde entfernt. Der Fokus liegt auf direkter Dateiablage (z.B. per CIFS/SMB-Mount).
+- **Backend** unter `http://<server>/admin/`: Anmeldung mit Windows-Konto (AD) oder lokalem Konto.
+- **Admins** legen Screens an, verwalten Benutzer, weisen Redakteuren ihre Screens zu und sehen den Status aller Player.
+- **Redakteure** bearbeiten nur die ihnen zugewiesenen Screens:
+  - Dateien hochladen (Drag & Drop) und löschen
+  - pro Datei: Anzeigedauer, Darstellung (einpassen/füllen), Ton, aktiv/pausiert
+  - Reihenfolge per Ziehen
+  - Lauftexte (rot oben / blau unten)
+  - Player ihrer Screens sehen und neu laden
+- Es gibt bewusst **keinen Inhaltseditor**: Inhalte werden als fertige Dateien (Bild, Video, PDF, PowerPoint …) erstellt und hochgeladen.
+- **Screens** rufen `http://<server>/<adresse>` auf. Änderungen erscheinen sofort, ohne Neustart.
 
 ---
 
-## Laufschrift-Steuerung
+## Benutzer und Rechte
 
-In jedem Display-Ordner können optional zwei Textdateien abgelegt werden:
+| Rolle | darf |
+|---|---|
+| Admin | alles: Screens anlegen/ändern/löschen, Screen-Einstellungen, Benutzer, Zuweisungen, AD-Einstellungen, alle Player |
+| Redakteur | nur zugewiesene Screens: Dateien, Dauer/Darstellung/Ton/aktiv, Reihenfolge, Lauftexte, Player dieser Screens |
 
-| Datei | Funktion |
-|-------|---------|
-| `urgent.txt` | Roter Ticker oben — Dringendmeldungen |
-| `info.txt` | Blauer Ticker unten — allgemeine Informationen |
+**AD-Anmeldung** (Backend → Verwaltung → AD-Anmeldung):
 
-Der Server liest diese Dateien bei jedem Scan-Intervall. Datei löschen oder leeren → Ticker verschwindet automatisch.
+- Zwei AD-Gruppen: **Admins** und **Redakteure** (Name/CN oder vollständiger DN). Die Rolle wird bei **jeder** Anmeldung aus der Gruppenmitgliedschaft bestimmt. Wer in keiner der beiden Gruppen ist, kommt nicht hinein.
+- Unbekannte AD-Benutzer werden beim ersten Login automatisch angelegt. **Welche Screens** ein Redakteur bearbeiten darf, legt ein Admin unter „Benutzer“ fest. AD-Benutzer lassen sich dafür auch schon vor ihrer ersten Anmeldung anlegen.
+- Es zählt die direkte Gruppenmitgliedschaft (`memberOf`), keine verschachtelten Gruppen.
+- „Verbindung testen“ zeigt mit einem echten Konto, ob die Anmeldung klappt, welche Gruppen gefunden werden und welche Rolle das Konto bekäme.
+
+**Lokale Konten** funktionieren immer, auch wenn das AD nicht erreichbar ist (Notzugang). Beim allerersten Start legt der Server das Konto `admin` mit Zufallspasswort an. Das Passwort steht in `data/ERSTES-ADMIN-PASSWORT.txt` und wird vom Installationsskript angezeigt. Die Datei verschwindet, sobald das Passwort unter „Mein Konto“ geändert wird.
+
+Schutzmechanismen:
+
+- Passwörter mit scrypt gespeichert, Mindestlänge 10 Zeichen
+- Sitzungs-Cookie `HttpOnly`/`SameSite=Strict`, Abmeldung nach 12 h Inaktivität
+- Bremse nach wiederholten Fehlversuchen (pro Benutzer und pro IP)
+- CSRF-Schutz über einen Pflicht-Header
+- Ein gesperrter Benutzer verliert sofort alle Sitzungen
+- Der letzte aktive Admin kann weder gesperrt noch gelöscht werden
 
 ---
 
-## Ordnerstruktur für Inhalte
+## Inhalte
 
-Jeder Screen entspricht einem Unterordner im `public/content/`-Verzeichnis:
+### Pro Datei einstellbar
 
+| Einstellung | Bedeutung |
+|---|---|
+| Dauer | `30`, `1:30`, `2m` … Leer = Standard des Screens. Bei PDF/Office **pro Seite**, bei Videos **maximale** Laufzeit (leer = ganzes Video) |
+| Darstellung | einpassen (komplett sichtbar, ggf. Rand) / füllen (Ränder werden abgeschnitten) / Standard des Screens |
+| Ton | nur Videos, Standard stumm |
+| aktiv | aus = pausiert: Die Datei bleibt gespeichert, wird aber nicht angezeigt |
+
+Beim Hochladen werden Angaben im Dateinamen als Vorbelegung übernommen, z.B. `Plakat [30s, füllen].png` oder `Film [ton].mp4`.
+
+### Unterstützte Dateien
+
+| Typ | Endungen | Verarbeitung |
+|---|---|---|
+| Bild | jpg, jpeg, png, gif, webp, avif, svg, bmp, ico | wird übernommen, mit ffprobe auf Beschädigung geprüft |
+| Bild (Umwandlung) | tif, tiff, heic | → PNG (ffmpeg) |
+| Video | mp4, webm, m4v, ogv | wird übernommen, wenn der Browser es abspielen kann; sonst → H.264 |
+| Video (Umwandlung) | mov, mkv, avi, wmv, mpg, ts, 3gp, flv, … | Containerwechsel oder → H.264/AAC (ffmpeg) |
+| PDF | pdf | jede Seite als Bild (pdftoppm). Fehlt pdftoppm, rendert der Browser die PDF |
+| Office | pptx, ppt, ppsx, docx, doc, xlsx, xls, odp, odt, ods, rtf | → PDF (LibreOffice) → Seiten als Bilder |
+| Webseite | Button „Webseite hinzufügen“ im Backend, oder als Datei: url (Windows-Verknüpfung), json `{"url": "https://…"}` | iFrame. Seiten, die Einbetten verbieten, bleiben leer |
+| HTML | html, htm | iFrame (isoliert) |
+
+Videos größer als `videoMaxHeight` (Standard 1080p) werden herunterskaliert, damit schwache Kiosk-PCs nicht ruckeln. Den Verarbeitungsstatus („wird verarbeitet“, „bereit“, „Fehler: …“) zeigt die Dateiliste.
+
+### Lauftexte
+
+Zwei Felder pro Screen: **dringend** (roter Balken oben) und **Information** (blauer Balken unten). Jede Zeile ist eine Meldung, mehrere Meldungen werden mit „+++“ verbunden. Ein leeres Feld blendet den Balken aus.
+
+### Screen-Einstellungen (Admin)
+
+Bezeichnung, Adresse (Kiosk-URL), Standard-Anzeigedauer, Darstellung, Hintergrundfarbe, Uhr, Übergang, Überblenddauer, Lauftext-Geschwindigkeit. Leere Felder übernehmen die Werte aus `defaults` der Serverkonfiguration.
+
+---
+
+## Installation (Server)
+
+Für Debian 13 gibt es ein Installationsskript, das alles erledigt:
+
+- Node.js LTS (offizielles Binary, geprüft per SHA256)
+- ffmpeg, Poppler, LibreOffice ohne GUI und ohne Java
+- Dienstbenutzer `ds` und ein gehärteter systemd-Dienst
+- Datenverzeichnis `/var/lib/ds`
+- nginx auf Port 80 vor der Anwendung (diese lauscht nur auf `127.0.0.1:3000`) und certbot für HTTPS
+- realmd, sssd und adcli für den AD-Domain-Join
+
+Erneut ausführen = Update.
+
+```bash
+# auf einem Rechner mit Internet: App-Paket bauen
+bash scripts/make-bundle.sh                                   # → dist/dreamsignagex-<version>.tar.gz
+
+# Server MIT Internet (z.B. Testphase)
+sudo bash scripts/install-server.sh --bundle dreamsignagex-<version>.tar.gz
+
+# Server OHNE Internet: Abhängigkeiten auf einer Debian-13-Maschine mit Internet sammeln …
+sudo bash scripts/fetch-offline-deps.sh /srv/ds-offline
+# … Ordner + Paket auf den Server bringen und dort:
+sudo bash install-server.sh --bundle dreamsignagex-<version>.tar.gz --offline /srv/ds-offline
 ```
-public/content/
-├── screen1/
-│   ├── 01_begruessung.jpg
-│   ├── 02_programm.pdf
-│   ├── info.txt          ← optionaler Info-Ticker
-│   └── urgent.txt        ← optionaler Dringend-Ticker
-└── screen2/
-    └── video.mp4
+
+Optionen (siehe `--help`):
+
+- `--data /var/lib/ds`: Datenverzeichnis
+- `--no-nginx`: ohne nginx, die Anwendung lauscht direkt auf `--port` (Standard 80). Damit ist kein HTTPS möglich
+- `--port`: Port der Anwendung
+- `--no-office`
+- `--no-ad`: keine Pakete für den Domain-Join (gilt auch für `fetch-offline-deps.sh`)
+- `--node-major 24`
+
+Nach der Installation im Backend anmelden (Zugangsdaten zeigt das Skript), **Passwort ändern**, AD-Anmeldung einrichten, Screens anlegen und Redakteure zuweisen.
+
+### HTTPS und Intranet (interne CA, NTP, Domain-Join, ACME)
+
+```bash
+sudo bash /opt/ds/scripts/configure-intranet.sh \
+  --ad-domain=firma.local --ad-user=admin.join \
+  --domain=ds.firma.local --alt-name=ds \
+  --acme-server=https://ca.firma.local/acme/directory \
+  --ca-cert=/root/certs/root-ca.pem \
+  --ntp-server=ntp.firma.local \
+  --certbot-extra="--key-type rsa --rsa-key-size 2048"   # bei AD-CS-basierten ACME-Servern
 ```
 
-Der Screen ist erreichbar unter `http://server:port/screen1`.
+Jede Option ist einzeln nutzbar, Details unter `--help`.
 
-Dateien werden in **alphabetisch-numerischer Reihenfolge** angezeigt — durch vorangestellte Zahlen (`01_`, `02_`, ...) lässt sich die Reihenfolge steuern.
+- `--ca-cert` legt die CA in den System-Truststore. Den nutzen certbot und die Anwendung, z.B. für LDAPS gegen das AD.
+- Die Schritte laufen in dieser Reihenfolge: CA, NTP, Domain-Join, ACME. Kerberos braucht für den Join eine synchrone Uhr, und der ACME-Server muss den Namen danach schon auflösen können.
+- `--ad-domain` tritt der Domäne bei (`realm join`, das Passwort wird abgefragt). sssd trägt den Server dann **selbst im AD-DNS ein** (A und PTR) und frischt den Eintrag alle 12 Stunden auf. Ein manueller DNS-Eintrag ist nicht nötig.
+  - Eingetragen wird `<hostname>.<ad-domäne>`. `--domain` sollte genau dieser Name sein (Hostname vorher mit `hostnamectl set-hostname ds` setzen, max. 15 Zeichen). Sonst ist ein CNAME nötig.
+  - Die AD-DNS-Zone muss sichere dynamische Updates erlauben (Standard bei AD-integrierten Zonen).
+  - Das Skript wartet bis zu 2 Minuten auf den DNS-Eintrag. Ohne Eintrag bricht es vor ACME ab.
+  - AD-Benutzer dürfen sich nach dem Join **nicht** am Server anmelden. Freigabe für Gruppen mit `--ad-permit-group=GRUPPE` (wiederholbar). `--ad-ou` legt das Computerkonto in einer bestimmten OU an.
+- Das Zertifikat holt certbot per HTTP-01 über nginx. Die Erneuerung läuft automatisch (`certbot.timer`), danach lädt nginx neu.
+- Mit Zertifikat ist das **Backend nur noch per HTTPS** erreichbar. `http://` leitet auf `https://<domain>/admin/` um.
+- **Die Kiosks können weiter per HTTP zugreifen.** Screens, Player, Medien, Playlist, Lauftexte und Socket.IO bleiben auf Port 80 offen. Per HTTPS geht es ebenso. Dann funktioniert auch der Offline-Cache ohne Chromium-Flag, vorausgesetzt, der Kiosk vertraut der CA.
+- Absichtlich ohne HSTS, sonst würden Browser HTTP für den Host sperren.
+- `--http-only` schaltet HTTPS wieder ab.
+- Die AD-Anmeldung im Backend bindet direkt per LDAP und braucht den Domain-Join nicht. Er dient nur dem DNS-Namen.
+
+> **Sichern:** `/var/lib/ds` (Datenbank `ds.sqlite` + hochgeladene Originale in `media/`) und `/opt/ds/config/local.json`. Der Cache (`/opt/ds/cache`) muss nicht gesichert werden, er wird bei Bedarf neu aufgebaut.
+
+> **Sicherheitsupdates im Offline-Netz:** Der Server verarbeitet hochgeladene Dateien mit ffmpeg, Poppler und LibreOffice. Für diese Programme erscheinen regelmäßig Sicherheitsupdates. `fetch-offline-deps.sh` regelmäßig neu ausführen und den Server mit `--offline` aktualisieren. Dabei kommt auch das neueste Node.js-LTS-Patch-Release mit.
+
+### Manuelle Installation
+
+Voraussetzung: **Node.js ≥ 22.13** (empfohlen: 24 LTS; Debians `nodejs`-Paket ist Node 20, das upstream seit April 2026 keinen Support mehr hat). Die Datenbank ist das in Node eingebaute `node:sqlite`. Es gibt keine nativen Module, also auch keinen Compiler auf dem Server.
+
+Optionale Werkzeuge. Ohne sie läuft alles, nur die betroffenen Formate sind eingeschränkt. Die Übersicht im Backend zeigt Admins, was fehlt:
+
+| Paket | wofür |
+|---|---|
+| `ffmpeg` | Videos prüfen/umwandeln, TIFF/HEIC, Bildprüfung |
+| `poppler-utils` | PDF-Seiten serverseitig rendern (schneller und schonender für die Kiosks) |
+| `libreoffice-nogui` | Office-Dateien |
+| `fonts-dejavu-core`, `fonts-liberation2`, `fonts-crosextra-carlito` | passende Schriften für Office-Dateien |
+
+Werden Werkzeuge später installiert, erkennt der Server das innerhalb von 5 Minuten und verarbeitet betroffene Dateien neu.
+
+```bash
+bash scripts/make-bundle.sh                        # auf einem Rechner mit Internet
+mkdir -p /opt/ds && tar -xzf dreamsignagex-*.tar.gz -C /opt/ds
+cp /opt/ds/config/local.example.json /opt/ds/config/local.json   # anpassen
+node /opt/ds/server.js                             # bzw. als systemd-Dienst
+```
+
+**Update:** Dienst stoppen, neues Paket über `/opt/ds` auspacken (Daten, `config/local.json` und Cache bleiben), Dienst starten. Datenbank-Migrationen laufen beim Start automatisch. Laufende Kiosks laden den neuen Player selbst, sobald sie wieder verbunden sind.
 
 ---
 
 ## Konfiguration
 
-`config/default.json`:
+`config/default.json` enthält die Standardwerte. Für eine Installation **`config/local.json`** anlegen und nur geänderte Werte eintragen. Die Datei wird bei Updates nicht überschrieben. Die AD-Einstellungen stehen nicht hier, sondern werden im Backend gepflegt (Datenbank).
 
-```json
-{
-  "config": {
-    "scanIntervall": 5,
-    "contentIntervall": 20,
-    "backgroundColor": "#141414",
-    "httpPort": 3000,
-    "useSSL": false,
-    "sslkey": "/etc/example/privatekey.pem",
-    "sslCert": "/etc/example/fullchain.pem",
-    "sslPort": 3001,
-    "useZipDownload": false,
-    "zipURL": "https://example.com/path/to/content.zip",
-    "zipDownloadIntervall": 60,
-    "keepFiles": false
-  }
-}
-```
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `server.httpPort` | 80 | HTTP-Port der Anwendung (hinter nginx: 3000) |
+| `server.bind` | `0.0.0.0` | hinter nginx: `127.0.0.1` |
+| `server.trustProxy` | false | hinter nginx: `"loopback"`. Client-IP aus `X-Forwarded-For`, HTTPS aus `X-Forwarded-Proto` (Cookie wird dann `Secure`) |
+| `paths.data` | `./data` | Datenbank + hochgeladene Dateien (**sichern**) |
+| `paths.cache` | `./cache` | verarbeitete Medien. Darf gelöscht werden, wird neu aufgebaut |
+| `upload.maxFileMb` | 2048 | maximale Dateigröße pro Upload |
+| `upload.minFreeMb` | 2048 | Upload ablehnen, wenn danach weniger Speicher frei wäre |
+| `auth.sessionHours` | 12 | Abmeldung nach so langer Inaktivität |
+| `admin.user/password` | leer | nur beim allerersten Start: lokales Admin-Konto (leer = `admin` mit Zufallspasswort) |
+| `processing.concurrency` | 1 | parallele Umwandlungen |
+| `processing.renderMaxSize` | 1920 | PDF/Office-Seiten: längste Kante in Pixel (für 4K-Screens 3840) |
+| `processing.videoMaxHeight` | 1080 | größere Videos werden verkleinert (0 = nie) |
+| `processing.maxPdfPages` | 200 | maximale Seitenzahl pro Dokument |
+| `processing.timeoutSeconds` | 900 | Zeitlimit pro Umwandlung (bei Videos mindestens 4× Laufzeit) |
+| `processing.cacheGraceHours` | 24 | nicht mehr benutzte Cache-Einträge so lange behalten |
+| `tools.*` | Programmname | Pfade zu ffmpeg, ffprobe, pdftoppm, soffice (unter Windows werden winget-Installationen automatisch gefunden) |
+| `defaults.*` | | Standardwerte für Screen-Einstellungen |
+| `status.keepOfflineDays` | 7 | getrennte Player so lange im Status zeigen |
 
-| Einstellung | Beschreibung |
-|-------------|-------------|
-| `scanIntervall` | Sekunden zwischen zwei Inhaltsprüfungen |
-| `contentIntervall` | Anzeigedauer pro Bild/PDF-Seite in Sekunden |
-| `backgroundColor` | Hintergrundfarbe des Displays (Hex) |
-| `httpPort` | HTTP-Port des Servers |
+Umgebungsvariablen: `DS_HTTP_PORT`, `DS_DATA_DIR`, `DS_CACHE_DIR`, `DS_CONFIG` (zusätzliche Konfigurationsdatei).
 
 ---
 
-## Installation & Start
+## Kiosk-Clients
 
-```bash
-git clone https://github.com/kats-reichert/DreamSignage.git
-cd DreamSignage
-npm install
-node server.js
+Jeder Bildschirm ruft `http://<server>/<adresse>` im Kiosk-Modus auf. Empfohlene Chromium-Flags:
+
+```
+--kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble
+--autoplay-policy=no-user-gesture-required                 # für Videos mit Ton
+--unsafely-treat-insecure-origin-as-secure=http://<server> # Offline-Cache über HTTP
+--user-data-dir=<festes Profil>                            # Profil NICHT bei jedem Start löschen
 ```
 
-Voraussetzung: **Node.js ≥ 18.15.0**
+**Offline-Cache:** Der Player legt alle Medien der Playlist im Browser ab (Service Worker). Fällt der Server aus, läuft der Screen weiter, auch nach einem Neustart des Kiosks. Voraussetzung: HTTPS **oder** das Flag `--unsafely-treat-insecure-origin-as-secure`, und ein Chromium-Profil, das erhalten bleibt. Ob der Cache aktiv ist, steht pro Player im Status.
 
-Für den produktiven Einsatz empfiehlt sich `pm2` oder ein systemd-Service.
+`?preview=1` an der URL öffnet eine Vorschau. Sie zählt nicht als Player und legt keinen Cache an.
+
+**Anzeigename im Status:** `?name=Kiosk-Foyer` an der URL (das Kiosk-Installskript hängt automatisch `?name=$(hostname)` an). Ohne Namen versucht der Server Reverse-DNS (PTR-Eintrag der IP), sonst wird die IP angezeigt. Mehrere Player hinter derselben IP (z.B. ein PC mit zwei Monitoren) werden über eine im Browser gespeicherte Geräte- und Fenster-ID getrennt geführt.
+
+Getrennte Player bleiben `status.keepOfflineDays` (Standard 7) Tage als „offline“ sichtbar und lassen sich auch von Hand entfernen. Startet ein Kiosk neu, ersetzt sein neuer Eintrag den alten. Ruft ein Kiosk eine Adresse auf, für die es keinen Screen gibt, sehen Admins ihn in der Übersicht unter „Player ohne angelegten Screen“.
+
+---
+
+## API
+
+Öffentlich (für die Player):
+
+- `GET /api/screens/<adresse>/playlist`
+- `GET /api/screens/<adresse>/tickers`
+- `GET /healthz`: `200` wenn die Datenbank erreichbar ist (für Monitoring)
+
+Alles andere unter `/api/` braucht eine Anmeldung (Sitzungs-Cookie aus `POST /api/login`). Ändernde Anfragen brauchen außerdem den Header `X-DS: 1`. Die Endpunkte stehen kommentiert in `src/api.js`.
+
+---
+
+## Architektur
+
+```
+Backend (Upload) ──► Datenbank + data/media ──► Verarbeitung ──► Cache ──► Playlist je Screen ──► Socket.IO ──► Player (Kiosk)
+                     (node:sqlite)               (ffmpeg, poppler,          (Version = Hash)                    (2 Slots, SW-Cache)
+                                                  LibreOffice)
+```
+
+**Server** (`server.js`, `src/`)
+
+- `db.js`: SQLite-Datenbank (eingebaut in Node) mit Migrationen
+- `auth.js`: lokale Konten (scrypt), AD-Bind (ldapts), Rollen aus AD-Gruppen, Sitzungen, Bremse
+- `store.js`: Screens und Dateien (Originale mit Zufallsnamen in `data/media/<screen>/`)
+- `api.js`: JSON-API mit Berechtigungsprüfung, Upload (multer)
+- `library.js`: baut aus der Datenbank die Playlist pro Screen und stößt die Verarbeitung an. Die Version ist ein Hash, Clients bekommen nur echte Änderungen.
+- `processor.js`: Warteschlange mit Zeitlimits. Jede Datei landet unter einem Inhalts-Hash im Cache (atomar über ein temporäres Verzeichnis). Danach ist sie unveränderlich und beliebig lange cachebar. Fehler werden pro Datei angezeigt und nach 10 Minuten erneut versucht.
+- `players.js`: welcher Kiosk ist online, was zeigt er, welche Fehler meldet er
+- Abhängigkeiten: `express`, `socket.io`, `multer`, `ldapts`. Die Oberfläche nutzt Bootstrap 5 und Bootstrap Icons, beide lokal unter `public/vendor/`.
+
+**Backend** (`public/admin/`): eine Seite ohne Build-Schritt (Bootstrap, Vanilla-JS), Daten über `/api`.
+
+**Player** (`public/player/`)
+
+- Es sind nur zwei Inhalte gleichzeitig geladen (sichtbar + nächster). Der Speicher bleibt dadurch auch nach Wochen stabil.
+- Eine kaputte Datei wird übersprungen und gemeldet, statt den Screen zu blockieren.
+- Watchdogs: Ladezeitlimit, Video-Endzeit, Erkennung eingefrorener Videos.
+- Die letzte Playlist liegt im `localStorage`, die Medien im Service-Worker-Cache. Bei einer Serverunterbrechung läuft die Wiedergabe weiter.
+- Ist auf dem Server eine neue Player-Version installiert, laden sich die Kiosks nach dem Verbinden selbst neu.
+
+### Erweitern
+
+- **Neue Einstellung pro Datei** (z.B. Zeitfenster „Mo–Fr 7–16 Uhr“): neue Migration in `src/db.js` (Spalte in `media`), Prüfung in `Store.updateMedia()`, Feld in `Library.entry()`/`buildPlaylist()`, Eingabe in `mediaRow()` (`public/admin/admin.js`), Auswertung im Player in `step()`.
+- **Neuer Dateityp**: Endung in `KINDS` (`src/filenames.js`), Verarbeitung in `Processor.process()`, ggf. neuer `type` im Player (`createSlot().load`), Endung in `ACCEPT` (`admin.js`).
+- **Neue Screen-Einstellung**: Regel in `SETTING_RULES` (`src/library.js`), Standardwert in `config/default.json`, Feld in `renderScreenSettings()` (`admin.js`), Auswertung in `applySettings()` im Player.
 
 ---
 
 ## Lizenz
 
-Dieses Projekt basiert auf [DreamSignage](https://github.com/Ammarillo/DreamSignage), lizenziert unter der ISC License.
+ISC, basierend auf [DreamSignage](https://github.com/Ammarillo/DreamSignage) von Aurelio Brenker.

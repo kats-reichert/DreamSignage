@@ -1,0 +1,115 @@
+:root {
+  --sidebar-w: 250px;
+  --sidebar-bg: #16243a;
+  --sidebar-fg: #c9d3e3;
+  --sidebar-active: #2a4268;
+}
+html, body { height: 100%; }
+body { background: #f3f5f8; font-size: 0.94rem; }
+[hidden] { display: none !important; }
+
+/* ---------- Anmeldung */
+.login-wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.login-card { width: 100%; max-width: 380px; }
+
+/* ---------- Grundlayout wie DIP: Seitenleiste + Inhalt */
+.app { display: flex; min-height: 100%; }
+.sidebar {
+  width: var(--sidebar-w); flex: 0 0 var(--sidebar-w);
+  background: var(--sidebar-bg); color: var(--sidebar-fg);
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  z-index: 1030;
+}
+.sidebar .brand { display: block; padding: 18px 18px 14px; color: #fff; font-size: 1.15rem; text-decoration: none; }
+.sidebar .brand i { color: #6ea8fe; margin-right: 4px; }
+.nav-title { padding: 14px 18px 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #7d8ba3; }
+.nav-section { padding: 0 8px; }
+.nav-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 6px;
+  color: var(--sidebar-fg); text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.nav-item.active { background: var(--sidebar-active); color: #fff; }
+.nav-item .dots { margin-left: auto; font-size: 0.75rem; opacity: 0.85; }
+.nav-item .count { margin-left: auto; font-size: 0.75rem; color: #8fa0bb; }
+.sidebar-foot { margin-top: auto; padding: 10px 8px 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.content { flex: 1; min-width: 0; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #dee2e6; position: sticky; top: 0; z-index: 1020; }
+
+@media (max-width: 767.98px) {
+  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); transition: transform 0.2s; }
+  .sidebar.open { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, 0.35); }
+}
+
+/* ---------- allgemein */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
+.page-head h1 { font-size: 1.4rem; margin: 0; }
+.page-head .grow { flex: 1; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #adb5bd; flex: 0 0 auto; }
+.dot.on { background: #198754; box-shadow: 0 0 0 3px rgba(25, 135, 84, 0.18); }
+.dot.off { background: #adb5bd; }
+.dot.warn { background: #fd7e14; }
+.small-muted { font-size: 0.82rem; color: var(--bs-secondary-color); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.88em; }
+
+/* ---------- Übersicht */
+.screen-card .card-title { font-size: 1.05rem; margin: 0; }
+.screen-card .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; color: var(--bs-secondary-color); }
+.screen-card .players-mini { display: flex; flex-wrap: wrap; gap: 4px; }
+.player-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 20px; background: #eef1f5; font-size: 0.78rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Dateiliste */
+.dropzone {
+  border: 2px dashed #b6c2d3; border-radius: 10px; padding: 22px; text-align: center;
+  background: #fafbfd; color: var(--bs-secondary-color); cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.dropzone:hover, .dropzone.over { background: #e9f1ff; border-color: #0d6efd; color: #0d6efd; }
+.dropzone i { font-size: 1.8rem; display: block; margin-bottom: 4px; }
+
+.media-list { list-style: none; padding: 0; margin: 0; }
+.media-row {
+  display: grid;
+  grid-template-columns: 22px 64px minmax(0, 1fr) auto;
+  gap: 10px 14px; align-items: center;
+  padding: 10px 12px; background: #fff; border: 1px solid #e3e7ee; border-radius: 8px; margin-bottom: 6px;
+}
+.media-row.disabled { opacity: 0.55; background: #f6f7f9; }
+.media-row.dragging { opacity: 0.4; }
+.media-row.drop-before { box-shadow: 0 -3px 0 #0d6efd; }
+.media-row.drop-after { box-shadow: 0 3px 0 #0d6efd; }
+.media-row .handle { cursor: grab; color: #9aa5b5; font-size: 1.2rem; text-align: center; touch-action: none; }
+.media-row .thumb {
+  width: 64px; height: 40px; border-radius: 4px; background: #e9ecef center / cover no-repeat;
+  display: flex; align-items: center; justify-content: center; color: #6c757d; font-size: 1.2rem; overflow: hidden;
+}
+.media-row .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.media-row .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-row .meta { font-size: 0.8rem; color: var(--bs-secondary-color); }
+.media-row .meta .err { color: var(--bs-danger); }
+.media-row .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.media-row .opts .dur { width: 92px; }
+.media-row .opts .fit { width: 180px; }
+.media-row .opts .form-check { margin: 0; min-height: 0; }
+@media (max-width: 991.98px) {
+  .media-row { grid-template-columns: 22px 64px minmax(0, 1fr); }
+  .media-row .opts { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+.upload-item { font-size: 0.85rem; }
+.upload-item .progress { height: 6px; }
+
+/* ---------- Player */
+.player-card { border: 1px solid #e3e7ee; border-radius: 8px; background: #fff; padding: 10px 12px; font-size: 0.86rem; }
+.player-card .top { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.player-card .top .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.player-card .errs { margin-top: 6px; color: var(--bs-danger); font-size: 0.8rem; }
+
+/* ---------- Lauftext-Vorschau */
+.ticker-preview { border-radius: 6px; padding: 6px 12px; color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ticker-preview.urgent { background: #c62828; }
+.ticker-preview.info { background: #1565c0; }
+
+.tools .badge { font-weight: 500; }

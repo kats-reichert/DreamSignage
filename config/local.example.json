@@ -1,0 +1,7 @@
+{
+  "_comment": "Als config/local.json kopieren und nur die Werte eintragen, die von config/default.json abweichen.",
+  "server": { "httpPort": 80 },
+  "paths": { "data": "/var/lib/ds" },
+  "defaults": { "duration": 20 },
+  "upload": { "maxFileMb": 4096 }
+}

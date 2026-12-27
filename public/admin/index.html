@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DreamSignageX</title>
+  <link rel="icon" href="/img/DreamSignage-Logo-Light-Icon.ico">
+  <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <!-- Anmeldung -->
+  <div id="login" class="login-wrap" hidden>
+    <form id="loginForm" class="card shadow-sm login-card" autocomplete="on">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center gap-2 mb-4">
+          <i class="bi bi-display fs-3 text-primary"></i>
+          <h1 class="h4 mb-0">DreamSignage<b>X</b></h1>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="loginUser">Benutzername</label>
+          <input class="form-control" id="loginUser" name="username" autocomplete="username" required autofocus>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="loginPass">Passwort</label>
+          <input class="form-control" id="loginPass" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="loginError" class="alert alert-danger py-2" hidden></div>
+        <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i>Anmelden</button>
+        <p class="text-body-secondary small mt-3 mb-0">Mit Windows-Anmeldung (AD) oder lokalem Konto.</p>
+      </div>
+    </form>
+  </div>
+
+  <!-- Anwendung -->
+  <div id="app" class="app" hidden>
+    <nav class="sidebar" id="sidebar">
+      <a href="#/" class="brand"><i class="bi bi-display"></i> DreamSignage<b>X</b></a>
+      <div class="nav-section">
+        <a class="nav-item" href="#/" data-nav="overview"><i class="bi bi-grid-1x2"></i> Übersicht</a>
+      </div>
+      <div class="nav-title">Screens</div>
+      <div class="nav-section" id="navScreens"></div>
+      <div id="navAdmin" hidden>
+        <div class="nav-title">Verwaltung</div>
+        <div class="nav-section">
+          <a class="nav-item" href="#/users" data-nav="users"><i class="bi bi-people"></i> Benutzer</a>
+          <a class="nav-item" href="#/settings" data-nav="settings"><i class="bi bi-gear"></i> AD-Anmeldung</a>
+        </div>
+      </div>
+      <div class="sidebar-foot">
+        <a class="nav-item" href="#/account" data-nav="account"><i class="bi bi-person-circle"></i> <span id="meName"></span></a>
+        <a class="nav-item" href="#" id="btnLogout"><i class="bi bi-box-arrow-right"></i> Abmelden</a>
+      </div>
+    </nav>
+    <div class="content">
+      <div class="topbar d-md-none">
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="btnMenu" aria-label="Menü"><i class="bi bi-list"></i></button>
+        <span class="fw-semibold">DreamSignage<b>X</b></span>
+      </div>
+      <main id="view" class="p-3 p-lg-4"></main>
+    </div>
+  </div>
+
+  <!-- Dialog (wird je nach Zweck befüllt) -->
+  <div class="modal fade" id="dlg" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <form class="modal-content" id="dlgForm" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="dlgTitle"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+        <div class="modal-body" id="dlgBody"></div>
+        <div class="modal-footer">
+          <div id="dlgError" class="text-danger small me-auto"></div>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+          <button type="submit" class="btn btn-primary" id="dlgOk">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+
+  <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

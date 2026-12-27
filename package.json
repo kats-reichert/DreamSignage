@@ -1,22 +1,23 @@
 {
-  "dependencies": {
-    "config": "^4.0.0",
-    "cors": "^2.8.5",
-    "crypto": "^1.0.1",
-    "delay": "^5.0.0",
-    "ejs": "^3.1.8",
-    "express": "^4.18.1",
-    "node-fetch": "^2.7.0",
-    "socket.io": "^4.5.1",
-    "winston": "^3.17.0",
-    "winston-daily-rotate-file": "^5.0.0"
-  },
-  "name": "ds",
-  "version": "1.0.0",
-  "description": "DreamSignage web application",
-  "main": "ds.js",
+  "name": "dreamsignagex",
+  "version": "2.0.0",
+  "description": "DreamSignageX – Digital Signage für Kiosk-Browser, Inhalte per Ordner",
+  "main": "server.js",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "check": "node --check server.js && node -e \"const fs=require('fs'),cp=require('child_process');for(const d of ['src','public/player','public/admin'])for(const f of fs.readdirSync(d))if(f.endsWith('.js'))cp.execFileSync(process.execPath,['--check',d+'/'+f],{stdio:'inherit'})\"",
+    "bundle": "bash scripts/make-bundle.sh",
+    "wiki": "node scripts/readme-to-dokuwiki.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "ldapts": "^9.3.11",
+    "multer": "^2.5.0",
+    "socket.io": "^4.8.4"
   },
   "author": "Aurelio Brenker",
   "license": "ISC"
