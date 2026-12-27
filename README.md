@@ -231,6 +231,29 @@ Umgebungsvariablen: `DS_HTTP_PORT`, `DS_DATA_DIR`, `DS_CACHE_DIR`, `DS_CONFIG` (
 
 ## Kiosk-Clients
 
+### Einrichten mit `kiosk-setup.sh` (Debian 13)
+
+Auf einem nackten Debian (ohne Desktop) **mit Internet**:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/<besitzer>/<repo>/master/scripts/kiosk-setup.sh
+# kiosk-site.conf (Standortwerte + Passwörter) per USB/scp daneben legen
+sudo bash kiosk-setup.sh
+```
+
+Das Skript fragt Hostname, Channel (Screen-Adresse), IP-Adresse und SNMP-Standort ab, zeigt alles zur Bestätigung und richtet dann ein:
+
+- Chromium im Vollbild auf `<SERVER_URL>/<channel>?name=<hostname>`, Autologin (LightDM + Openbox), kein Mauszeiger, kein Bildschirmschoner. Stürzt Chromium ab, startet er sofort neu. Das Profil bleibt erhalten, damit der Offline-Cache auch nach einem Neustart greift.
+- SNMPv3 read-only (SHA/AES) mit Standort und Kontakt, SSH mit Anmeldung als root.
+- NTP, nächtlicher Neustart (Standard 04:00, systemd-Timer), Hardware-Watchdog, falls vorhanden.
+- Zum Schluss Hostname, statische IP und DNS. Danach sind die Paketquellen nicht mehr erreichbar, die automatische Paketaktualisierung wird deshalb abgeschaltet.
+
+**Umkonfigurieren**, auch ohne Internet: `sudo kiosk-setup`. Das Skript liegt nach der Installation unter `/usr/local/sbin/`. Alle Fragen zeigen den bisherigen Wert, Enter übernimmt ihn. Ändert sich das Netzwerk nicht, wird es auch nicht neu gestartet. Chromium lädt die neue Adresse sofort.
+
+Standortweite Werte (Server-Adresse, Netzmaske, Gateway, DNS, NTP, SNMP-Zugangsdaten, Neustartzeit) stehen in `kiosk-site.conf`, Vorlage `scripts/kiosk-site.example.conf`. Die Datei enthält Passwörter und gehört **nicht** ins Repo. Auf dem Kiosk liegt danach eine Kopie unter `/etc/kiosk/site.conf` (nur root). Fehlende Werte fragt das Skript ab. Kiosks, die mit dem alten Kiosk-Skript eingerichtet wurden, übernimmt es samt IP, URL und Standort.
+
+### Chromium-Flags (bei eigener Einrichtung)
+
 Jeder Bildschirm ruft `http://<server>/<adresse>` im Kiosk-Modus auf. Empfohlene Chromium-Flags:
 
 ```
@@ -244,7 +267,7 @@ Jeder Bildschirm ruft `http://<server>/<adresse>` im Kiosk-Modus auf. Empfohlene
 
 `?preview=1` an der URL öffnet eine Vorschau. Sie zählt nicht als Player und legt keinen Cache an.
 
-**Anzeigename im Status:** `?name=Kiosk-Foyer` an der URL (das Kiosk-Installskript hängt automatisch `?name=$(hostname)` an). Ohne Namen versucht der Server Reverse-DNS (PTR-Eintrag der IP), sonst wird die IP angezeigt. Mehrere Player hinter derselben IP (z.B. ein PC mit zwei Monitoren) werden über eine im Browser gespeicherte Geräte- und Fenster-ID getrennt geführt.
+**Anzeigename im Status:** `?name=Kiosk-Foyer` an der URL (`kiosk-setup.sh` hängt automatisch `?name=<hostname>` an). Ohne Namen versucht der Server Reverse-DNS (PTR-Eintrag der IP), sonst wird die IP angezeigt. Mehrere Player hinter derselben IP (z.B. ein PC mit zwei Monitoren) werden über eine im Browser gespeicherte Geräte- und Fenster-ID getrennt geführt.
 
 Getrennte Player bleiben `status.keepOfflineDays` (Standard 7) Tage als „offline“ sichtbar und lassen sich auch von Hand entfernen. Startet ein Kiosk neu, ersetzt sein neuer Eintrag den alten. Ruft ein Kiosk eine Adresse auf, für die es keinen Screen gibt, sehen Admins ihn in der Übersicht unter „Player ohne angelegten Screen“.
 

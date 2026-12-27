@@ -145,3 +145,4 @@ config/local*.yaml
 /installscripts/
 /dist/
 !/config/local.example.json
+/scripts/kiosk-site.conf
